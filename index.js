@@ -6,11 +6,12 @@ import { HandoffService } from './lib/service.js'
 /** One tool exposes the on-demand handoff path; all cards are fetched through it. */
 export const inject = ['tools']
 
-const TOOL_DESCRIPTION = [
-  'Look up a compact topic handoff card from earlier DSH sessions when the current task may touch something learned or done before: a device, server, project, script, configuration, decision, or unfinished work.',
-  'Call it proactively on demand even when the user did not name the topic explicitly, for example when a file, script, device, or plan you just encountered may have earlier history.',
-  'The card is the rewritten current state, not raw transcripts. When the user asks about a more specific facet, or the result suggests a relevant detail or related topic, make another topic_handoff call with that detail or topic before answering when it matters.',
-  'Do not call it for unrelated work, and never inject an unrelated topic just because it exists.',
+export const TOOL_DESCRIPTION = [
+  'Look up a compact topic handoff card from earlier DSH sessions: a model-maintained summary of a device, server, project, script, configuration, decision, or unfinished work that may be spread across many past sessions.',
+  'Use it only when that cross-session context is actually needed and likely to help: for example the user asks what was previously done or decided, asks for the history or current state of a named topic, or re-reading local docs and records would take several steps or miss earlier sessions.',
+  'Prefer cheaper or more authoritative tools when they can answer directly: for live status, inspect the live system; for the contents of a known local file, read or search it. Do not call topic_handoff merely because a file, device, or project is mentioned, and do not make it a mandatory first step before ordinary local tools.',
+  'The tool costs a round-trip and may trigger a merge API call when new records need to be distilled, so do not call it for unrelated work or for topics you already know. The card is rewritten current state, not raw transcripts. When the user asks about a more specific facet, or the result suggests a relevant detail or related topic, call again with that detail or topic only if it matters.',
+  'If it returns no card or records, fall back to ordinary tools instead of repeating the same query.',
 ].join(' ')
 
 export function apply(ctx) {
@@ -33,7 +34,7 @@ export function apply(ctx) {
       properties: {
         query: {
           type: 'string',
-          description: 'Topic name, alias, or a short description of what you need from earlier DSH sessions (for example "平板", "ECS build node", or "清理平板相关脚本").',
+          description: 'Short topic name, alias, or concise description of the cross-session information needed (for example "平板", "ECS build node", or "清理平板相关脚本"). Prefer the stable topic or entity name over a full question.',
         },
         detail: {
           type: 'string',

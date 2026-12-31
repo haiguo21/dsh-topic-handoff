@@ -9,6 +9,7 @@ import { HandoffStore } from '../lib/store.js'
 import { HandoffService } from '../lib/service.js'
 import { focusExcerpt, serializeTurn } from '../lib/llm.js'
 import { planQuery, runMatchesText, scoreTurnRelevance } from '../lib/search.js'
+import { TOOL_DESCRIPTION } from '../index.js'
 
 delete process.env.TOPIC_HANDOFF_API_KEY
 delete process.env.DSH_TOPIC_HANDOFF_API_KEY
@@ -268,4 +269,15 @@ test('serializeTurn truncation limits are honored for unicode-heavy text', () =>
   assert.ok(record.user.length <= 300)
   assert.ok(record.assistant.length <= 500)
   assert.equal(Object.hasOwn(record, 'tools'), false)
+})
+
+test('tool description keeps cost-aware on-demand positioning instead of forcing a first call', () => {
+  assert.match(TOOL_DESCRIPTION, /Use it only when that cross-session context is actually needed and likely to help/)
+  assert.match(TOOL_DESCRIPTION, /Prefer cheaper or more authoritative tools when they can answer directly/)
+  assert.match(TOOL_DESCRIPTION, /for live status, inspect the live system/)
+  assert.match(TOOL_DESCRIPTION, /for the contents of a known local file, read or search it/)
+  assert.match(TOOL_DESCRIPTION, /do not make it a mandatory first step before ordinary local tools/i)
+  assert.match(TOOL_DESCRIPTION, /may trigger a merge API call/)
+  assert.match(TOOL_DESCRIPTION, /fall back to ordinary tools instead of repeating the same query/)
+  assert.doesNotMatch(TOOL_DESCRIPTION, /Call it proactively on demand even when the user did not name the topic explicitly/)
 })
