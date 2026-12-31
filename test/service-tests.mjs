@@ -106,13 +106,13 @@ function payloadOf(entry) {
 function card(overrides = {}) {
   return {
     changed: true,
-    title: '电视',
+    title: '平板',
     status: '可用（服务器）',
-    summary: '一台通过电脑连接的电视服务器',
+    summary: '一台通过电脑连接的平板服务器',
     facts: ['型号 A1', '通过电脑连接', 'IP 10.0.0.5'],
     changes: ['设为服务器'],
     details: [{ title: '连接方式', content: '第 1 天：通过 USB 连接电脑并开启调试。' }],
-    links: [{ topic: 'NAS', note: '备份任务会用到' }],
+    links: [{ topic: 'ECS', note: '备份任务会用到' }],
     ...overrides,
   }
 }
@@ -124,7 +124,7 @@ test('live capture records user text, assistant text and tool arguments', async 
     service.captureEvent(session, { type: 'turn/start', data: { turn: 1 }, time: 1 })
     service.captureEvent(session, {
       type: 'user/message',
-      data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '把电视配置成服务器' }] },
+      data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '把平板配置成服务器' }] },
       time: 2,
     })
     service.captureEvent(session, {
@@ -141,14 +141,14 @@ test('live capture records user text, assistant text and tool arguments', async 
 
     assert.equal(store.getTurns().length, 1)
     const turn = store.getTurns()[0]
-    assert.equal(turn.user, '把电视配置成服务器')
+    assert.equal(turn.user, '把平板配置成服务器')
     assert.equal(turn.assistant, '已经配置好了。')
     assert.equal(turn.tools[0].name, 'pwsh')
     assert.match(turn.tools[0].args, /configure-tablet/)
 
     const reopened = new HandoffStore({ dir: store.dir, logger: silent })
     assert.equal(reopened.getTurns().length, 1)
-    assert.equal(reopened.getTurns()[0].user, '把电视配置成服务器')
+    assert.equal(reopened.getTurns()[0].user, '把平板配置成服务器')
   } finally {
     await cleanup()
   }
@@ -197,8 +197,8 @@ test('backfill reads closed sessions and bootstraps live-session history while s
         assert.ok(id === 'closed-1' || id === 'live-1', `unexpected readSurface id: ${id}`)
         return {
           events: [
-            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: id === 'closed-1' ? '把电视配置成服务器' : '把旧电视改成测试机' }] }, time: 1 },
-            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: id === 'closed-1' ? '配置完成' : '旧电视历史补录成功' }] } }, time: 2 },
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: id === 'closed-1' ? '把平板配置成服务器' : '把旧平板改成测试机' }] }, time: 1 },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: id === 'closed-1' ? '配置完成' : '旧平板历史补录成功' }] } }, time: 2 },
             { type: 'tool/result', data: { message: { content: [{ type: 'text', text: 'hidden tool output' }] } }, time: 3 },
           ],
         }
@@ -212,8 +212,8 @@ test('backfill reads closed sessions and bootstraps live-session history while s
     assert.equal(status.bootstrappedLive, 1)
     assert.equal(status.skippedLive, 0)
     assert.equal(store.getTurns().length, 2)
-    assert.ok(store.getTurns().some(turn => turn.user === '把电视配置成服务器' && turn.tools.length === 0))
-    assert.ok(store.getTurns().some(turn => turn.user === '把旧电视改成测试机' && turn.origin === 'backfill'))
+    assert.ok(store.getTurns().some(turn => turn.user === '把平板配置成服务器' && turn.tools.length === 0))
+    assert.ok(store.getTurns().some(turn => turn.user === '把旧平板改成测试机' && turn.origin === 'backfill'))
   } finally {
     await cleanup()
   }
@@ -222,18 +222,18 @@ test('backfill reads closed sessions and bootstraps live-session history while s
 test('new topic creates a card; a cached lookup with no new turns does not call the API again', async () => {
   const { api, store, service, cleanup } = await setup(entry => {
     const payload = payloadOf(entry)
-    return mergeReply(card({ title: payload.currentCard ? '电视' : '电视' }))
+    return mergeReply(card({ title: payload.currentCard ? '平板' : '平板' }))
   })
   try {
-    addTurn(store, 's1', '把电视配置成服务器', '配置完成')
-    const first = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
-    assert.match(first, /Topic handoff: 电视/)
+    addTurn(store, 's1', '把平板配置成服务器', '配置完成')
+    const first = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
+    assert.match(first, /Topic handoff: 平板/)
     assert.match(first, /Status: 可用（服务器）/)
     assert.match(first, /Current facts:/)
     assert.doesNotMatch(first, /第 1 天：通过 USB/)
     assert.equal(api.requests.length, 1)
 
-    const second = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    const second = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     assert.match(second, /Status: 可用（服务器）/)
     assert.equal(api.requests.length, 1)
   } finally {
@@ -248,7 +248,7 @@ test('new records rewrite the current status and preserve historical detail', as
     if (payload.newRecords.some(turn => `${turn.user} ${turn.assistant}`.includes('root 失败'))) {
       return mergeReply(card({
         status: '已停用（变砖）',
-        summary: 'root 失败的电视',
+        summary: 'root 失败的平板',
         facts: ['root 失败，设备已变砖'],
         changes: ['设为服务器', 'root 失败变砖'],
       }))
@@ -256,13 +256,13 @@ test('new records rewrite the current status and preserve historical detail', as
     return mergeReply({ changed: false, reason: 'no durable new facts' })
   })
   try {
-    addTurn(store, 's1', '把电视配置成服务器', '配置完成')
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    addTurn(store, 's1', '把平板配置成服务器', '配置完成')
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     const before = Object.values(store.cards)[0]
     assert.equal(before.status, '可用（服务器）')
 
-    addTurn(store, 's2', 'root 电视', 'root 失败，设备已变砖')
-    const result = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    addTurn(store, 's2', 'root 平板', 'root 失败，设备已变砖')
+    const result = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.match(result, /Status: 已停用（变砖）/)
     assert.doesNotMatch(result, /Status: 可用/)
     assert.match(result, /Further details available on request/)
@@ -279,10 +279,10 @@ test('new records rewrite the current status and preserve historical detail', as
 test('detail lookup returns stored historical detail and current status', async () => {
   const { store, service, cleanup } = await setup(() => mergeReply(card()))
   try {
-    addTurn(store, 's1', '把电视配置成服务器', '配置完成')
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
-    const detail = await service.handleTool({ query: '电视', detail: '连接方式' }, { agent: { id: 'reader-1' } })
-    assert.match(detail, /Topic handoff detail: 电视 \/ 连接方式/)
+    addTurn(store, 's1', '把平板配置成服务器', '配置完成')
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
+    const detail = await service.handleTool({ query: '平板', detail: '连接方式' }, { agent: { id: 'reader-1' } })
+    assert.match(detail, /Topic handoff detail: 平板 \/ 连接方式/)
     assert.match(detail, /This is stored historical detail, not the current status/)
     assert.match(detail, /Current status: 可用（服务器）/)
     assert.match(detail, /通过 USB 连接电脑/)
@@ -295,7 +295,7 @@ test('a query with no matching records does not create a card or call the API', 
   const { api, store, service, cleanup } = await setup(() => mergeReply(card()))
   try {
     addTurn(store, 's1', '做游戏项目', '开始做游戏')
-    const result = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    const result = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     assert.match(result, /No handoff card or earlier-session records found/)
     assert.equal(Object.keys(store.cards).length, 0)
     assert.equal(api.requests.length, 0)
@@ -319,13 +319,13 @@ test('a lexically overlapping but unrelated query does not call the merge API', 
 test('archiving a card prevents the same topic from being served again', async () => {
   const { api, store, service, cleanup } = await setup(() => mergeReply(card()))
   try {
-    addTurn(store, 's1', '把电视配置成服务器', '配置完成')
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    addTurn(store, 's1', '把平板配置成服务器', '配置完成')
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     const original = Object.values(store.cards)[0]
     await service.archiveCard(original.id, true)
     assert.equal(store.getCard(original.id).archived, true)
 
-    const result = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    const result = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.equal(Object.values(store.cards).filter(item => !item.archived).length, 0,
       `archived topic was regenerated; tool returned: ${result.slice(0, 120)}`)
     assert.equal(api.requests.length, 1, 'an archived topic must not be regenerated from its old turns')
@@ -339,10 +339,10 @@ test('editing a card can remove an alias', async () => {
   try {
     store.putCard({
       id: 'edit-1',
-      title: '电视',
-      aliases: ['tab', '电视机'],
+      title: '平板',
+      aliases: ['tab', '平板电脑'],
       status: '可用',
-      summary: '一台电视',
+      summary: '一台平板',
       facts: ['事实'],
       changes: [],
       details: [],
@@ -369,7 +369,7 @@ test('archiving during an in-flight refresh is not overwritten by the refresh re
     await gate
     return mergeReply(card({
       status: '已停用（变砖）',
-      summary: 'root 失败的电视',
+      summary: 'root 失败的平板',
       facts: ['root 失败，设备已变砖'],
       changes: ['root 失败变砖'],
     }))
@@ -377,10 +377,10 @@ test('archiving during an in-flight refresh is not overwritten by the refresh re
   try {
     store.putCard({
       id: 'race-1',
-      title: '电视',
+      title: '平板',
       aliases: [],
       status: '可用（服务器）',
-      summary: '一台电视',
+      summary: '一台平板',
       facts: ['型号 A1'],
       changes: [],
       details: [],
@@ -388,8 +388,8 @@ test('archiving during an in-flight refresh is not overwritten by the refresh re
       archived: false,
       revision: 1,
     })
-    addTurn(store, 's2', 'root 电视', 'root 失败，设备已变砖')
-    const pending = service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    addTurn(store, 's2', 'root 平板', 'root 失败，设备已变砖')
+    const pending = service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     await hit
     const archiving = service.archiveCard('race-1', true)
     release()
@@ -410,11 +410,11 @@ test('merge API receives only short summaries, without raw secrets', async () =>
     addTurn(
       store,
       's1',
-      `把电视配置成服务器，顺便记下 ${fakeUserSecret}`,
+      `把平板配置成服务器，顺便记下 ${fakeUserSecret}`,
       `已配置完成，密钥是 ${fakeUserSecret}`,
       [{ name: 'pwsh', args: JSON.stringify({ command: `echo ${fakeToolSecret}` }) }],
     )
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     assert.equal(api.requests.length, 1)
     const sent = api.requests[0].body.messages[1].content
     assert.doesNotMatch(sent, /FAKE_USER_SECRET_9f2c1d/)
@@ -429,10 +429,10 @@ test('disabled API with pending records fails instead of returning a stale card'
   try {
     store.putCard({
       id: 'disabled-1',
-      title: '电视',
+      title: '平板',
       aliases: [],
       status: '可用',
-      summary: '一台电视',
+      summary: '一台平板',
       facts: ['旧事实'],
       changes: [],
       details: [],
@@ -440,9 +440,9 @@ test('disabled API with pending records fails instead of returning a stale card'
       archived: false,
       revision: 1,
     })
-    addTurn(store, 's1', '电视又出问题了', '变砖了')
+    addTurn(store, 's1', '平板又出问题了', '变砖了')
     await assert.rejects(
-      () => service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } }),
+      () => service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } }),
       /主题交接 API 已被关闭|API_DISABLED/,
     )
     assert.equal(api.requests.length, 0)
@@ -458,7 +458,7 @@ test('a reader notice contains the revision but not the new card facts', async (
     if (!payload.currentCard) return mergeReply(card())
     return mergeReply(card({
       status: '已停用（变砖）',
-      summary: 'root 失败的电视',
+      summary: 'root 失败的平板',
       facts: ['root 失败，设备已变砖'],
       changes: ['root 失败变砖'],
     }))
@@ -471,10 +471,10 @@ test('a reader notice contains the revision but not the new card facts', async (
           : undefined
       },
     })
-    addTurn(store, 's1', '把电视配置成服务器', '配置完成')
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
-    addTurn(store, 's2', 'root 电视', 'root 失败，设备已变砖')
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    addTurn(store, 's1', '把平板配置成服务器', '配置完成')
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
+    addTurn(store, 's2', 'root 平板', 'root 失败，设备已变砖')
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
 
     assert.equal(injected.length, 1)
     const text = injected[0].content.map(block => block.text).join('')
@@ -488,9 +488,9 @@ test('a reader notice contains the revision but not the new card facts', async (
 test('a natural short query still finds an old topic after stricter matching', async () => {
   const { api, store, service, cleanup } = await setup(() => mergeReply(card()))
   try {
-    addTurn(store, 's1', '把电视配置成服务器', '配置完成')
-    const result = await service.handleTool({ query: '帮我看看电视' }, { agent: { id: 'reader-1' } })
-    assert.match(result, /Topic handoff: 电视/)
+    addTurn(store, 's1', '把平板配置成服务器', '配置完成')
+    const result = await service.handleTool({ query: '帮我看看平板' }, { agent: { id: 'reader-1' } })
+    assert.match(result, /Topic handoff: 平板/)
     assert.equal(api.requests.length, 1)
   } finally {
     await cleanup()
@@ -502,10 +502,10 @@ test('a lookup-only turn does not become a new record on the next lookup', async
   try {
     store.putCard({
       id: 'lookup-1',
-      title: '电视',
+      title: '平板',
       aliases: [],
       status: '已停用（变砖）',
-      summary: 'root 失败的电视',
+      summary: 'root 失败的平板',
       facts: ['root 失败，设备已变砖'],
       changes: [],
       details: [],
@@ -514,12 +514,12 @@ test('a lookup-only turn does not become a new record on the next lookup', async
       revision: 1,
     })
     const session = { id: 'reader-1', header: {} }
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
 
     service.captureEvent(session, { type: 'turn/start', data: { turn: 1 }, time: 1 })
     service.captureEvent(session, {
       type: 'user/message',
-      data: { role: 'user', source: { kind: 'user' }, content: '电视现在怎么样' },
+      data: { role: 'user', source: { kind: 'user' }, content: '平板现在怎么样' },
       time: 2,
     })
     service.captureEvent(session, {
@@ -531,7 +531,7 @@ test('a lookup-only turn does not become a new record on the next lookup', async
 
     assert.equal(store.getTurns().length, 1)
     assert.equal(store.getTurns()[0].lookupOnly, true)
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.equal(api.requests.length, 0, 'a pure lookup/restatement must not spend another merge call')
   } finally {
     await cleanup()
@@ -573,14 +573,14 @@ test('long phrases need real coverage instead of two stray bigrams', () => {
   assert.equal(queryTurnMatch('测试主题交接插件效果', '整理「测试主题交接插件效果」的记录'), true)
   assert.equal(queryTurnMatch('苹果手机怎么样', '苹果很好吃'), false)
   assert.equal(queryTurnMatch('苹果手机怎么样', '苹果手机信号不错'), true)
-  assert.equal(queryTurnMatch('电视 root', 'root 电视失败'), true)
-  assert.equal(queryTurnMatch('电视 root', '电视很流畅'), false)
-  assert.equal(queryTurnMatch('电视服务器', '我关了梯子后 Failed to fetch，服务还在，面板服务也正常'), false,
-    '服务器 / 面板服务 must not add up to 电视服务器')
-  assert.equal(queryTurnMatch('电视服务器', '把电视服务器重新配一下'), true)
-  assert.equal(queryTurnMatch('路由 MC服务器', '这台闲置路由以前没当服务器用，只当路由器'), false,
-    '路由 + 服务器 alone must not satisfy a query that explicitly says MC')
-  assert.equal(queryTurnMatch('路由 MC服务器', '路由上跑了 MC 服务器，端口 25565'), true)
+  assert.equal(queryTurnMatch('平板 root', 'root 平板失败'), true)
+  assert.equal(queryTurnMatch('平板 root', '平板很流畅'), false)
+  assert.equal(queryTurnMatch('平板服务器', '我关了梯子后 Failed to fetch，服务还在，面板服务也正常'), false,
+    '服务器 / 面板服务 must not add up to 平板服务器')
+  assert.equal(queryTurnMatch('平板服务器', '把平板服务器重新配一下'), true)
+  assert.equal(queryTurnMatch('光猫 MC服务器', '这台闲置光猫以前没当服务器用，只当路由器'), false,
+    '光猫 + 服务器 alone must not satisfy a query that explicitly says MC')
+  assert.equal(queryTurnMatch('光猫 MC服务器', '光猫上跑了 MC 服务器，端口 25565'), true)
   assert.equal(queryTurnMatch('Minecraft 服务端', 'mcp 服务端和它无关'), false,
     'mc must not match inside mcp')
 })
@@ -596,7 +596,7 @@ test('a generic long phrase does not pull unrelated sessions into a new card', a
   try {
     addTurn(store, 's1', '今天测试一下这个插件，看看效果怎么样', '界面效果不错，测试通过')
     addTurn(store, 's2', '主题颜色换成深色', '主题已调整')
-    addTurn(store, 's3', '把电视 root 了', 'root 失败')
+    addTurn(store, 's3', '把平板 root 了', 'root 失败')
     addTurn(store, 's-genuine', '请整理「测试主题交接插件效果」这条会话', '结论：插件已安装，待配置 API')
     const result = await service.handleTool({ query: '测试主题交接插件效果' }, { agent: { id: 'reader-1' } })
     assert.match(result, /Topic handoff: 测试主题交接插件效果/)
@@ -644,16 +644,16 @@ test('an existing generic-titled card is refreshed only by turns naming the whol
 test('a large backlog spends at most one model call per lookup and prefers the newest turns', async () => {
   const { api, store, service, cleanup } = await setup(() => mergeReply(card()), { maxTurnsPerMerge: 2 })
   try {
-    for (let i = 1; i <= 5; i += 1) addTurn(store, `s${i}`, `电视记录 ${i}`, `状态 ${i}`)
-    const result = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
-    assert.match(result, /Topic handoff: 电视/)
+    for (let i = 1; i <= 5; i += 1) addTurn(store, `s${i}`, `平板记录 ${i}`, `状态 ${i}`)
+    const result = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
+    assert.match(result, /Topic handoff: 平板/)
     assert.equal(api.requests.length, 1, 'one lookup must make a single model call even when candidates span several batches')
     const payload = payloadOf(api.requests[0])
     assert.equal(payload.newRecords.length, 2)
-    assert.deepEqual(payload.newRecords.map(turn => turn.user), ['电视记录 4', '电视记录 5'])
+    assert.deepEqual(payload.newRecords.map(turn => turn.user), ['平板记录 4', '平板记录 5'])
     const cardRecord = Object.values(store.cards)[0]
     assert.equal(service.findTurnCandidatesForCard(cardRecord).length, 0, 'handled backlog must not keep re-triggering refreshes')
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.equal(api.requests.length, 1)
   } finally {
     await cleanup()
@@ -665,10 +665,10 @@ test('an alias built from common compounds is not matched by stray substrings', 
   try {
     store.putCard({
       id: 'alias-1',
-      title: '旧电视 X1',
-      aliases: ['电视服务器', '电视'],
+      title: '荣耀平板 V7',
+      aliases: ['平板服务器', '平板'],
       status: '可用',
-      summary: '一台电视',
+      summary: '一台平板',
       facts: ['事实'],
       changes: [],
       details: [],
@@ -677,9 +677,9 @@ test('an alias built from common compounds is not matched by stray substrings', 
       revision: 1,
     })
     addTurn(store, 's1', '我关了梯子后 Failed to fetch', '服务还在，面板服务也正常，控制面板服务有点慢')
-    const result = await service.handleTool({ query: '旧电视 X1' }, { agent: { id: 'reader-1' } })
+    const result = await service.handleTool({ query: '荣耀平板 V7' }, { agent: { id: 'reader-1' } })
     assert.match(result, /Status: 可用/)
-    assert.equal(api.requests.length, 0, '服务/面板服务 substrings must not trigger a refresh through the 电视服务器 alias')
+    assert.equal(api.requests.length, 0, '服务/面板服务 substrings must not trigger a refresh through the 平板服务器 alias')
   } finally {
     await cleanup()
   }
@@ -688,9 +688,9 @@ test('an alias built from common compounds is not matched by stray substrings', 
 test('an all-empty rewrite with unchanged headline does not wipe facts, details or links', async () => {
   const { api, store, service, cleanup } = await setup(() => mergeReply({
     changed: true,
-    title: '电视',
+    title: '平板',
     status: '可用（服务器）',
-    summary: '一台通过电脑连接的电视服务器',
+    summary: '一台通过电脑连接的平板服务器',
     facts: [],
     changes: [],
     details: [],
@@ -700,19 +700,19 @@ test('an all-empty rewrite with unchanged headline does not wipe facts, details 
   try {
     store.putCard({
       id: 'guard-1',
-      title: '电视',
+      title: '平板',
       aliases: [],
       status: '可用（服务器）',
-      summary: '一台通过电脑连接的电视服务器',
+      summary: '一台通过电脑连接的平板服务器',
       facts: ['型号 A1', 'IP 10.0.0.5'],
       changes: ['设为服务器'],
       details: [{ title: '连接方式', content: 'USB' }],
-      links: [{ topic: 'NAS', note: '备份任务会用到' }],
+      links: [{ topic: 'ECS', note: '备份任务会用到' }],
       archived: false,
       revision: 1,
     })
-    addTurn(store, 's1', '电视又出问题了？', '看看')
-    const result = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    addTurn(store, 's1', '平板又出问题了？', '看看')
+    const result = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     assert.equal(api.requests.length, 1)
     const kept = store.getCard('guard-1')
     assert.equal(kept.revision, 1, 'a destructive empty rewrite must not create a new revision')
@@ -720,7 +720,7 @@ test('an all-empty rewrite with unchanged headline does not wipe facts, details 
     assert.equal(kept.details.length, 1)
     assert.equal(kept.links.length, 1)
     assert.match(result, /Current facts:/)
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.equal(api.requests.length, 1, 'rejected rewrite still advances cursors')
   } finally {
     await cleanup()
@@ -730,42 +730,42 @@ test('an all-empty rewrite with unchanged headline does not wipe facts, details 
 test('changed=false with empty arrays still cannot wipe an existing card', async () => {
   const { api, store, service, cleanup } = await setup(() => mergeReply({
     changed: false,
-    title: '电视',
-    status: '电视已变砖，只剩屏幕',
-    summary: '旧电视 X1 报废，改用新主机',
+    title: '平板',
+    status: '平板已变砖，只剩屏幕',
+    summary: '荣耀平板 V7 报废，改用小主机',
     facts: [],
     changes: [],
     details: [],
     links: [],
-    aliases: ['电视替代品'],
+    aliases: ['平板替代品'],
     reason: 'no durable new facts',
   }))
   try {
     store.putCard({
       id: 'guard-2',
-      title: '电视',
-      aliases: ['电视'],
-      status: '电视已变砖，只剩屏幕',
-      summary: '旧电视 X1 报废，改用新主机',
-      facts: ['替代新主机：8GB 内存 / 128GB SSD'],
-      changes: ['已购买替代新主机'],
-      details: [{ title: '新主机接替方案', content: '待装 Linux' }],
-      links: [{ topic: '新主机', note: '替代电视的服务器' }],
+      title: '平板',
+      aliases: ['平板'],
+      status: '平板已变砖，只剩屏幕',
+      summary: '荣耀平板 V7 报废，改用小主机',
+      facts: ['替代小主机：8GB 内存 / 128GB SSD'],
+      changes: ['已购买替代小主机'],
+      details: [{ title: '小主机接替方案', content: '待装 Linux' }],
+      links: [{ topic: '迷你主机', note: '替代平板的服务器' }],
       archived: false,
       revision: 1,
     })
-    addTurn(store, 's1', '关于电视替代品的配置，查一下', '新主机 8GB 内存')
-    const result = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-1' } })
+    addTurn(store, 's1', '关于平板替代品的配置，查一下', '小主机 8GB 内存')
+    const result = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-1' } })
     assert.equal(api.requests.length, 1)
     const kept = store.getCard('guard-2')
     assert.equal(kept.revision, 1, 'changed=false must not turn an empty payload into a new revision')
-    assert.deepEqual(kept.facts, ['替代新主机：8GB 内存 / 128GB SSD'])
+    assert.deepEqual(kept.facts, ['替代小主机：8GB 内存 / 128GB SSD'])
     assert.equal(kept.changes.length, 1)
     assert.equal(kept.details.length, 1)
     assert.equal(kept.links.length, 1)
-    assert.deepEqual(kept.aliases, ['电视'])
+    assert.deepEqual(kept.aliases, ['平板'])
     assert.match(result, /Current facts:/)
-    await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.equal(api.requests.length, 1, 'rejected rewrite still advances cursors')
   } finally {
     await cleanup()
@@ -774,8 +774,8 @@ test('changed=false with empty arrays still cannot wipe an existing card', async
 
 test('any payload without changed=true is a complete no-op for an existing card', () => {
   const base = {
-    title: '电视',
-    aliases: ['电视'],
+    title: '平板',
+    aliases: ['平板'],
     status: '原状态',
     summary: '原摘要',
     facts: ['原要点'],
@@ -793,16 +793,16 @@ test('any payload without changed=true is a complete no-op for an existing card'
     changes: [],
     details: [],
     links: [],
-  }, base, '电视')
+  }, base, '平板')
   assert.equal(explicitFalse.changed, false)
-  assert.equal(explicitFalse.fields.title, '电视')
-  assert.deepEqual(explicitFalse.fields.aliases, ['电视'])
+  assert.equal(explicitFalse.fields.title, '平板')
+  assert.deepEqual(explicitFalse.fields.aliases, ['平板'])
   assert.equal(explicitFalse.fields.status, '原状态')
   assert.deepEqual(explicitFalse.fields.facts, ['原要点'])
   assert.deepEqual(explicitFalse.fields.details, [{ title: '原细节', content: '原内容' }])
   assert.deepEqual(explicitFalse.fields.links, [{ topic: '原主题', note: '原说明' }])
 
-  const missingFlag = sanitizeMergeResult({ status: '新状态', facts: ['新要点'] }, base, '电视')
+  const missingFlag = sanitizeMergeResult({ status: '新状态', facts: ['新要点'] }, base, '平板')
   assert.equal(missingFlag.changed, false)
   assert.equal(missingFlag.fields.status, '原状态')
   assert.deepEqual(missingFlag.fields.facts, ['原要点'])
@@ -810,9 +810,9 @@ test('any payload without changed=true is a complete no-op for an existing card'
 
 test('merge prompt tells the model to ignore tool-debugging noise and never return partial empty cards', () => {
   const [system] = buildMergeMessages({
-    card: { title: '电视', status: '变砖', summary: '电视报废', facts: ['事实'], changes: [], details: [], links: [] },
-    turns: [{ sessionId: 's1', user: '测试插件', assistant: '测试电视卡片查询', tools: [] }],
-    query: '电视替代品（新主机）的配置',
+    card: { title: '平板', status: '变砖', summary: '平板报废', facts: ['事实'], changes: [], details: [], links: [] },
+    turns: [{ sessionId: 's1', user: '测试插件', assistant: '测试平板卡片查询', tools: [] }],
+    query: '平板替代品（小主机）的配置',
     now: iso,
   })
   assert.match(system.content, /NOT state changes for this topic/)
@@ -829,38 +829,38 @@ test('a specific facet query points to relevant linked topics and details withou
   try {
     store.putCard({
       id: 'hint-1',
-      title: '电视',
-      aliases: ['电视'],
-      status: '电视已变砖，只剩屏幕',
-      summary: '电视报废后买了新主机接替',
-      facts: ['替代新主机：8GB 内存 / 128GB SSD'],
-      changes: ['已购买替代新主机'],
+      title: '平板',
+      aliases: ['平板'],
+      status: '平板已变砖，只剩屏幕',
+      summary: '平板报废后买了小主机接替',
+      facts: ['替代小主机：8GB 内存 / 128GB SSD'],
+      changes: ['已购买替代小主机'],
       details: [
-        { title: '新主机接替电视服务器的方案草案', content: 'SECRET_DETAIL_CONTENT 待装 Linux，用 U 盘做 Live 测试兼救援盘。' },
+        { title: '小主机接替平板服务器的方案草案', content: 'SECRET_DETAIL_CONTENT 待装 Linux，用 U 盘做 Live 测试兼救援盘。' },
         { title: '网络与外出使用注意', content: '外出连手机热点。' },
       ],
       links: [
-        { topic: '新主机（替代电视的服务器）', note: '接替电视角色的 x86 新主机装机与部署话题' },
+        { topic: '迷你主机（替代平板的服务器）', note: '接替平板角色的 x86 小主机装机与部署话题' },
         { topic: 'topic_handoff 主题交接插件', note: '插件调试记录' },
       ],
       archived: false,
       revision: 1,
     })
-    const out = await service.handleTool({ query: '电视替代品（新主机）的配置' }, { agent: { id: 'reader-1' } })
+    const out = await service.handleTool({ query: '平板替代品（小主机）的配置' }, { agent: { id: 'reader-1' } })
     assert.match(out, /Suggested follow-ups for this query/)
-    assert.match(out, /Related topic "新主机（替代电视的服务器）" looks relevant/)
-    assert.match(out, /Stored historical detail "新主机接替电视服务器的方案草案" looks relevant/)
+    assert.match(out, /Related topic "迷你主机（替代平板的服务器）" looks relevant/)
+    assert.match(out, /Stored historical detail "小主机接替平板服务器的方案草案" looks relevant/)
     assert.doesNotMatch(out, /topic_handoff 主题交接插件" looks relevant/)
     assert.doesNotMatch(out, /网络与外出使用注意" looks relevant/)
     assert.doesNotMatch(out, /SECRET_DETAIL_CONTENT/, 'detail content must stay behind an explicit detail fetch')
     assert.equal(api.requests.length, 0)
 
-    const plain = await service.handleTool({ query: '电视' }, { agent: { id: 'reader-2' } })
+    const plain = await service.handleTool({ query: '平板' }, { agent: { id: 'reader-2' } })
     assert.doesNotMatch(plain, /Suggested follow-ups/, 'an exact topic query needs no follow-up noise')
 
     const detail = await service.handleTool({
-      query: '电视',
-      detail: '新主机接替电视服务器的方案草案',
+      query: '平板',
+      detail: '小主机接替平板服务器的方案草案',
     }, { agent: { id: 'reader-3' } })
     assert.match(detail, /SECRET_DETAIL_CONTENT/)
     assert.doesNotMatch(detail, /Suggested follow-ups/)
@@ -870,35 +870,35 @@ test('a specific facet query points to relevant linked topics and details withou
 })
 
 test('a query naming a linked topic exactly is not hijacked by a short alias inside that name', async () => {
-  const linkedTopic = '新主机（替代电视的服务器）'
+  const linkedTopic = '迷你主机（替代平板的服务器）'
   const { api, store, service, cleanup } = await setup((entry) => {
     const payload = payloadOf(entry)
-    assert.equal(payload.currentCard, null, 'the linked topic must be built as its own new card, not merged into 电视')
+    assert.equal(payload.currentCard, null, 'the linked topic must be built as its own new card, not merged into 平板')
     return mergeReply(card({
       title: linkedTopic,
       status: '待安装 Linux',
-      summary: '替代电视角色的 x86 新主机',
+      summary: '替代平板角色的 x86 小主机',
       facts: ['x86 2 核 4 线程 / 8GB / 128GB SSD'],
-      changes: ['已购买新主机'],
+      changes: ['已购买小主机'],
       details: [{ title: '部署方案', content: 'Debian 12 或 Ubuntu Server 24.04' }],
-      links: [{ topic: '电视', note: '其前身设备已变砖' }],
+      links: [{ topic: '平板', note: '其前身设备已变砖' }],
     }))
   })
   try {
     store.putCard({
       id: 'parent-1',
-      title: '电视',
-      aliases: ['电视'],
+      title: '平板',
+      aliases: ['平板'],
       status: '已变砖',
-      summary: '电视报废',
+      summary: '平板报废',
       facts: ['只剩屏幕'],
       changes: [],
-      details: [{ title: '新主机接替电视服务器的方案草案', content: '待装 Linux' }],
-      links: [{ topic: linkedTopic, note: '接替电视角色的 x86 新主机' }],
+      details: [{ title: '小主机接替平板服务器的方案草案', content: '待装 Linux' }],
+      links: [{ topic: linkedTopic, note: '接替平板角色的 x86 小主机' }],
       archived: false,
       revision: 1,
     })
-    addTurn(store, 's1', `关于${linkedTopic}的配置`, '新主机配置：8GB 内存 / 128GB SSD')
+    addTurn(store, 's1', `关于${linkedTopic}的配置`, '小主机配置：8GB 内存 / 128GB SSD')
     const out = await service.handleTool({ query: linkedTopic }, { agent: { id: 'reader-1' } })
     assert.equal(api.requests.length, 1)
     assert.match(out, new RegExp(`Topic handoff: ${linkedTopic.replace(/[()（）]/g, '.')}`))
@@ -916,11 +916,11 @@ test('an unrelated query sharing one generic word with a card body does not retu
   try {
     store.putCard({
       id: 'narrow-1',
-      title: '新主机',
-      aliases: ['新主机'],
+      title: '迷你主机',
+      aliases: ['小主机'],
       status: '待安装 Linux',
-      summary: '接替电视的新主机',
-      facts: ['原电视主板已掰断，不再维修'],
+      summary: '接替平板的小主机',
+      facts: ['原平板主板已掰断，不再维修'],
       changes: [],
       details: [],
       links: [],
@@ -929,7 +929,7 @@ test('an unrelated query sharing one generic word with a card body does not retu
     })
     const out = await service.handleTool({ query: '量子望远镜维修' }, { agent: { id: 'reader-1' } })
     assert.match(out, /No handoff card or earlier-session records found/)
-    assert.doesNotMatch(out, /Topic handoff: 新主机/)
+    assert.doesNotMatch(out, /Topic handoff: 迷你主机/)
     assert.equal(api.requests.length, 0)
   } finally {
     await cleanup()
@@ -1025,7 +1025,7 @@ test('a completed backfill still bootstraps previously skipped live sessions on 
         read.push(id)
         return {
           events: [
-            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '路由的 MC 服务器怎么配的' }] }, time: 1000 },
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '光猫的 MC 服务器怎么配的' }] }, time: 1000 },
             { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '用 Cuberite，端口 25565，开机自启' }] } }, time: 2000 },
           ],
         }
@@ -1046,7 +1046,7 @@ test('a backfill snapshot does not duplicate a turn already captured live', asyn
   try {
     const session = { id: 'live-3', header: {} }
     service.captureEvent(session, { type: 'turn/start', data: { turn: 1 }, time: 1000 })
-    service.captureEvent(session, { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: '路由 MC 服务器在运行吗' }, time: 1000 })
+    service.captureEvent(session, { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: '光猫 MC 服务器在运行吗' }, time: 1000 })
     service.captureEvent(session, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '运行中，0/8 在线' }] }, turn: 1 }, time: 2000 })
     service.captureEvent(session, { type: 'turn/end', data: { turn: 1 }, time: 2001 })
     assert.equal(store.getTurns().length, 1)
@@ -1059,7 +1059,7 @@ test('a backfill snapshot does not duplicate a turn already captured live', asyn
       async readSurface() {
         return {
           events: [
-            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '路由 MC 服务器在运行吗' }] }, time: 1000 },
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '光猫 MC 服务器在运行吗' }] }, time: 1000 },
             { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '运行中，0/8 在线' }] } }, time: 2000 },
           ],
         }
@@ -1079,33 +1079,33 @@ test('a card that merely mentions another device in facts or detail titles canno
     const payload = payloadOf(entry)
     assert.equal(payload.currentCard, null, 'the MC server topic must be created as its own card')
     return mergeReply(card({
-      title: '路由 MC 服务器',
+      title: '光猫 MC 服务器',
       status: '运行中',
-      summary: '运行在路由上的 Cuberite Minecraft 服务器',
+      summary: '运行在光猫上的 Cuberite Minecraft 服务器',
       facts: ['端口 25565', 'Cuberite 1.12.2'],
       changes: ['已设置开机自启'],
       details: [{ title: '运行状态', content: '0/8 在线，TPS 20' }],
-      links: [{ topic: '路由', note: '宿主设备' }],
+      links: [{ topic: '光猫', note: '宿主设备' }],
     }))
   })
   try {
     store.putCard({
       id: 'mini-1',
-      title: '新主机（替代电视的服务器）',
-      aliases: ['新主机'],
+      title: '迷你主机（替代平板的服务器）',
+      aliases: ['小主机'],
       status: '待装 Linux',
-      summary: '接替电视的 x86 新主机',
-      facts: ['闲置的某型号 路由不能替代电视当服务器'],
+      summary: '接替平板的 x86 小主机',
+      facts: ['闲置的九联 UNG153H 光猫不能替代平板当服务器'],
       changes: [],
-      details: [{ title: '某型号 闲置路由（已 root）', content: '只能当备用 AP' }],
-      links: [{ topic: '电视', note: '原服务器' }],
+      details: [{ title: '九联 UNG153H 闲置光猫（已 root）', content: '只能当备用 AP' }],
+      links: [{ topic: '平板', note: '原服务器' }],
       archived: false,
       revision: 1,
     })
-    addTurn(store, 's1', '路由的 MC 服务器怎么搭的', '在路由上装了 Cuberite，端口 25565，已设开机自启')
-    const out = await service.handleTool({ query: '路由 mc服务器 minecraft' }, { agent: { id: 'reader-1' } })
+    addTurn(store, 's1', '光猫的 MC 服务器怎么搭的', '在光猫上装了 Cuberite，端口 25565，已设开机自启')
+    const out = await service.handleTool({ query: '光猫 mc服务器 minecraft' }, { agent: { id: 'reader-1' } })
     assert.equal(api.requests.length, 1)
-    assert.match(out, /Topic handoff: 路由 MC 服务器/)
+    assert.match(out, /Topic handoff: 光猫 MC 服务器/)
     assert.match(out, /Status: 运行中/)
     assert.equal(store.getCard('mini-1').revision, 1, 'the unrelated mini-PC card stays untouched')
     assert.equal(Object.keys(store.cards).length, 2, 'the MC server gets its own card')
@@ -1119,10 +1119,10 @@ test('topic label variants differing only by spaces, possessive 的 or a suffix 
   try {
     store.putCard({
       id: 'mc-1',
-      title: '路由 MC 服务器（Cuberite）',
-      aliases: ['路由 MC 服务器（Cuberite）', '路由MC服务器', 'ONT-MC'],
+      title: '光猫 MC 服务器（Cuberite）',
+      aliases: ['光猫 MC 服务器（Cuberite）', '光猫MC服务器', 'ONT-MC'],
       status: '运行中',
-      summary: '路由上的 Minecraft 服务端',
+      summary: '光猫上的 Minecraft 服务端',
       facts: ['Cuberite 1.12.2，端口 25565 运行中'],
       changes: [],
       details: [{ title: '开机自启验证与注意事项', content: 'reboot 后约 2 分钟自动开服' }],
@@ -1130,9 +1130,9 @@ test('topic label variants differing only by spaces, possessive 的 or a suffix 
       archived: false,
       revision: 1,
     })
-    for (const query of ['路由的mc服务器在运行吗', '路由MC服务器', '路由 MC 服务器', '路由MC服务器运行状态查询']) {
+    for (const query of ['光猫的mc服务器在运行吗', '光猫MC服务器', '光猫 MC 服务器', '光猫MC服务器运行状态查询']) {
       const out = await service.handleTool({ query }, { agent: { id: 'reader-1' } })
-      assert.match(out, /Topic handoff: 路由 MC 服务器（Cuberite）/, `query ${query} should reuse the existing card`)
+      assert.match(out, /Topic handoff: 光猫 MC 服务器（Cuberite）/, `query ${query} should reuse the existing card`)
       assert.equal(api.requests.length, 0, `cached card lookup for ${query} must not call the API`)
     }
     assert.equal(Object.keys(store.cards).length, 1, 'no duplicate card is created for label variants')
@@ -1151,11 +1151,11 @@ test('raw archive scan extracts every turn with tools while skipping reminders a
   const events = [
     { type: 'session', version: 4, id: sessionId, createdAt: baseMs, cwd: 'X:/demo' },
     { type: 'turn/start', time: baseMs + 1000, data: { turn: 1 } },
-    { type: 'user/message', time: baseMs + 1100, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '把路由做成 MC 服务器' }] } },
+    { type: 'user/message', time: baseMs + 1100, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '把光猫做成 MC 服务器' }] } },
     { type: 'user/message', time: baseMs + 1200, data: { source: { kind: 'dsh-system-reminder' }, content: [{ type: 'text', text: 'REMINDER SHOULD BE SKIPPED' }] } },
     { type: 'assistant/message', time: baseMs + 2000, data: { turn: 1, message: { content: [{ type: 'reasoning', text: 'HIDDEN_REASONING' }, { type: 'text', text: '先检查环境' }] } } },
     { type: 'tool/call', time: baseMs + 2100, data: { name: 'pwsh', arguments: JSON.stringify({ command: 'echo FAKE_TOOL_SECRET_7b4a8e' }) } },
-    { type: 'tool/call', time: baseMs + 2200, data: { name: 'topic_handoff', arguments: JSON.stringify({ query: '电视' }) } },
+    { type: 'tool/call', time: baseMs + 2200, data: { name: 'topic_handoff', arguments: JSON.stringify({ query: '平板' }) } },
     { type: 'assistant/message', time: baseMs + 3000, data: { turn: 1, message: { content: [{ type: 'text', text: '配置完成，端口 25565' }] } } },
     { type: 'turn/end', time: baseMs + 4000, data: { turn: 1 } },
     { type: 'turn/start', time: baseMs + 5000, data: { turn: 2 } },
@@ -1176,7 +1176,7 @@ test('raw archive scan extracts every turn with tools while skipping reminders a
     const turns = store.getTurns()
     assert.equal(turns.length, 2)
     assert.equal(turns[0].turn, 1)
-    assert.equal(turns[0].user, '把路由做成 MC 服务器')
+    assert.equal(turns[0].user, '把光猫做成 MC 服务器')
     assert.doesNotMatch(turns[0].user, /REMINDER SHOULD BE SKIPPED/)
     assert.match(turns[0].assistant, /先检查环境/)
     assert.match(turns[0].assistant, /配置完成，端口 25565/)
@@ -1240,17 +1240,17 @@ test('raw archive dedupes surface turns, advances old cursors and leaves only ne
   ]
   const events = [
     { type: 'session', version: 4, id: sessionId, createdAt: oldMs },
-    ...turnEvents(1, oldMs, '电视初始化', '初始化完成'),
-    ...turnEvents(2, midMs, '电视的设置', '旧设置完成'),
-    ...turnEvents(3, newMs, '电视最新状态', '最新状态：运行中'),
+    ...turnEvents(1, oldMs, '平板初始化', '初始化完成'),
+    ...turnEvents(2, midMs, '平板的设置', '旧设置完成'),
+    ...turnEvents(3, newMs, '平板最新状态', '最新状态：运行中'),
   ]
   await writeFile(path.join(sessionDir, 'session.v4.jsonl.zstd'), zlib.zstdCompressSync(Buffer.from(`${events.map(event => JSON.stringify(event)).join('\n')}\n`)))
   const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: false }, { sessionsDir })
   try {
     store.putCard({
       id: 'archive-card-1',
-      title: '电视',
-      aliases: ['电视'],
+      title: '平板',
+      aliases: ['平板'],
       status: '旧状态',
       summary: '旧摘要',
       facts: ['旧事实'],
@@ -1266,7 +1266,7 @@ test('raw archive dedupes surface turns, advances old cursors and leaves only ne
     store.addTurn({
       sessionId,
       time: new Date(midMs + 300).toISOString(),
-      user: '电视的设置',
+      user: '平板的设置',
       assistant: '旧设置完成',
       tools: [],
       origin: 'backfill',
@@ -1285,7 +1285,7 @@ test('raw archive dedupes surface turns, advances old cursors and leaves only ne
     assert.equal(kept.cursors[sessionId], turns[1].id, 'cursor advances over raw turns 1 and 2 that are not newer than lastCheckedAt')
     const pending = service.findTurnCandidatesForCard(kept)
     assert.equal(pending.length, 1, 'only the raw turn newer than lastCheckedAt remains pending')
-    assert.equal(pending[0].user, '电视最新状态')
+    assert.equal(pending[0].user, '平板最新状态')
   } finally {
     await cleanup()
     await rm(base, { recursive: true, force: true })

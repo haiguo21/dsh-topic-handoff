@@ -33,7 +33,7 @@ export function apply(ctx) {
       properties: {
         query: {
           type: 'string',
-          description: 'Topic name, alias, or a short description of what you need from earlier DSH sessions (for example "电视", "NAS build node", or "清理电视相关脚本").',
+          description: 'Topic name, alias, or a short description of what you need from earlier DSH sessions (for example "平板", "ECS build node", or "清理平板相关脚本").',
         },
         detail: {
           type: 'string',

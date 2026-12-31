@@ -24,13 +24,13 @@ function textOf(content) {
 function card(overrides = {}) {
   return {
     changed: true,
-    title: '电视',
+    title: '平板',
     status: '可用（服务器）',
-    summary: '一台通过电脑连接的电视服务器',
+    summary: '一台通过电脑连接的平板服务器',
     facts: ['型号 A1', '通过电脑连接', 'IP 10.0.0.5'],
     changes: ['设为服务器'],
     details: [{ title: '连接方式', content: '第 1 天：通过 USB 连接电脑并开启调试。' }],
-    links: [{ topic: 'NAS', note: '备份任务会用到' }],
+    links: [{ topic: 'ECS', note: '备份任务会用到' }],
     ...overrides,
   }
 }
@@ -41,11 +41,11 @@ function mergeResult(payload) {
     return card()
   }
   const hasRoot = payload.newRecords?.some(turn =>
-    /\[MOCK-ROOT\]|root\s*电视/i.test(turn.user ?? '') && /root 失败|变砖/.test(turn.assistant ?? ''))
+    /\[MOCK-ROOT\]|root\s*平板/i.test(turn.user ?? '') && /root 失败|变砖/.test(turn.assistant ?? ''))
   if (hasRoot) {
     return card({
       status: '已停用（变砖）',
-      summary: 'root 失败的电视',
+      summary: 'root 失败的平板',
       facts: ['root 失败，设备已变砖'],
       changes: ['设为服务器', 'root 失败变砖'],
       details: current.details,
@@ -77,7 +77,7 @@ function chatMessage(body) {
     .map(message => textOf(message.content))
     .join('\n')
   if (task.includes('[MOCK-HANDOFF]')) {
-    let query = '电视'
+    let query = '平板'
     const queryMatch = task.match(/\[MOCK-QUERY:([^\]]+)\]/)
     if (queryMatch) query = queryMatch[1]
     const detailMatch = task.match(/\[MOCK-DETAIL:([^\]]+)\]/)

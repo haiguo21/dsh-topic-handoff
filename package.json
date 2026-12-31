@@ -1,6 +1,6 @@
 {
   "name": "dsh-topic-handoff",
-  "version": "0.4.2",
+  "version": "0.4.6",
   "private": false,
   "license": "MIT",
   "author": "haiguo21",
@@ -24,7 +24,7 @@
   "type": "module",
   "description": "Current-state topic handoff cards shared across DeepSeek Harness sessions.",
   "scripts": {
-    "test": "node --test test/service-tests.mjs"
+    "test": "node --test test/service-tests.mjs test/fix-tests.mjs test/intelligence-tests.mjs"
   },
   "exports": {
     ".": "./index.js",
