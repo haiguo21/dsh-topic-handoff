@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import zlib from 'node:zlib'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -54,7 +55,7 @@ async function startApi(handler) {
   }
 }
 
-async function setup(handler, settings = {}) {
+async function setup(handler, settings = {}, serviceOptions = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'topic-handoff-test-'))
   const api = await startApi(handler)
   const store = new HandoffStore({ dir, logger: silent })
@@ -70,6 +71,7 @@ async function setup(handler, settings = {}) {
     ctx: { get: () => undefined },
     store,
     logger: silent,
+    ...serviceOptions,
   })
   return {
     dir,
@@ -176,7 +178,7 @@ test('identical turns in one session are both retained', async () => {
   }
 })
 
-test('backfill reads closed top-level sessions and skips live, subagent and migration records', async () => {
+test('backfill reads closed sessions and bootstraps live-session history while skipping subagent and migration records', async () => {
   const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: true })
   try {
     const records = [
@@ -192,11 +194,11 @@ test('backfill reads closed top-level sessions and skips live, subagent and migr
         return records
       },
       async readSurface(id) {
-        assert.equal(id, 'closed-1')
+        assert.ok(id === 'closed-1' || id === 'live-1', `unexpected readSurface id: ${id}`)
         return {
           events: [
-            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '把电视配置成服务器' }] }, time: 1 },
-            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '配置完成' }] } }, time: 2 },
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: id === 'closed-1' ? '把电视配置成服务器' : '把旧电视改成测试机' }] }, time: 1 },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: id === 'closed-1' ? '配置完成' : '旧电视历史补录成功' }] } }, time: 2 },
             { type: 'tool/result', data: { message: { content: [{ type: 'text', text: 'hidden tool output' }] } }, time: 3 },
           ],
         }
@@ -206,11 +208,12 @@ test('backfill reads closed top-level sessions and skips live, subagent and migr
     assert.equal(listCalls, 1)
     assert.equal(status.running, false)
     assert.equal(status.error, null)
-    assert.equal(status.scanned, 1)
-    assert.equal(status.skippedLive, 1)
-    assert.equal(store.getTurns().length, 1)
-    assert.equal(store.getTurns()[0].user, '把电视配置成服务器')
-    assert.equal(store.getTurns()[0].tools.length, 0)
+    assert.equal(status.scanned, 2)
+    assert.equal(status.bootstrappedLive, 1)
+    assert.equal(status.skippedLive, 0)
+    assert.equal(store.getTurns().length, 2)
+    assert.ok(store.getTurns().some(turn => turn.user === '把电视配置成服务器' && turn.tools.length === 0))
+    assert.ok(store.getTurns().some(turn => turn.user === '把旧电视改成测试机' && turn.origin === 'backfill'))
   } finally {
     await cleanup()
   }
@@ -575,6 +578,11 @@ test('long phrases need real coverage instead of two stray bigrams', () => {
   assert.equal(queryTurnMatch('电视服务器', '我关了梯子后 Failed to fetch，服务还在，面板服务也正常'), false,
     '服务器 / 面板服务 must not add up to 电视服务器')
   assert.equal(queryTurnMatch('电视服务器', '把电视服务器重新配一下'), true)
+  assert.equal(queryTurnMatch('路由 MC服务器', '这台闲置路由以前没当服务器用，只当路由器'), false,
+    '路由 + 服务器 alone must not satisfy a query that explicitly says MC')
+  assert.equal(queryTurnMatch('路由 MC服务器', '路由上跑了 MC 服务器，端口 25565'), true)
+  assert.equal(queryTurnMatch('Minecraft 服务端', 'mcp 服务端和它无关'), false,
+    'mc must not match inside mcp')
 })
 
 test('a generic long phrase does not pull unrelated sessions into a new card', async () => {
@@ -951,5 +959,371 @@ test('a multi-term facet query can still find a card through its body text', asy
     assert.equal(api.requests.length, 0)
   } finally {
     await cleanup()
+  }
+})
+
+test('live-session history bootstrap is replaced by the richer live turn instead of duplicated', async () => {
+  const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: true })
+  try {
+    service.setSessionQuery({
+      async listSessions() {
+        return [{ header: { id: 'live-old', createdAt: iso }, live: true, formatStatus: 'current' }]
+      },
+      async readSurface() {
+        return {
+          events: [
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '查一下 MC 服务器' }] }, time: 100 },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '先看配置' }] } }, time: 101 },
+          ],
+        }
+      },
+    })
+    const status = await service.waitForBackfill()
+    assert.equal(status.bootstrappedLive, 1)
+    assert.equal(store.getTurns().length, 1)
+    assert.equal(store.getTurns()[0].origin, 'backfill')
+
+    const session = { id: 'live-old', header: {} }
+    service.captureEvent(session, { type: 'turn/start', data: { turn: 1 }, time: 100 })
+    service.captureEvent(session, { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: [{ type: 'text', text: '查一下 MC 服务器' }] }, time: 100 })
+    service.captureEvent(session, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '先看配置' }] } }, time: 101 })
+    service.captureEvent(session, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '服务器在线 0/8' }] } }, time: 102 })
+    service.captureEvent(session, { type: 'tool/call', data: { name: 'pwsh', arguments: JSON.stringify({ command: 'ping mc' }) }, time: 103 })
+    service.captureEvent(session, { type: 'turn/end', data: { turn: 1 }, time: 104 })
+
+    const turns = store.getTurns()
+    assert.equal(turns.length, 1, 'snapshot turn must be replaced by the live turn, not duplicated')
+    assert.equal(turns[0].origin, 'live')
+    assert.equal(turns[0].assistant, '先看配置\n\n服务器在线 0/8')
+    assert.equal(turns[0].tools.length, 1)
+
+    const reopened = new HandoffStore({ dir: store.dir, logger: silent })
+    assert.equal(reopened.getTurns().length, 1)
+    assert.equal(reopened.getTurns()[0].tools.length, 1)
+    assert.equal(reopened.getTurns()[0].assistant, '先看配置\n\n服务器在线 0/8')
+  } finally {
+    await cleanup()
+  }
+})
+
+test('a completed backfill still bootstraps previously skipped live sessions on the next startup', async () => {
+  const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: true })
+  try {
+    store.setBackfillMeta({
+      backfillCompletedAt: '2026-12-31T04:25:00.000Z',
+      backfilledSessions: { 'closed-1': '2026-12-31T04:25:00.000Z' },
+    })
+    const read = []
+    service.setSessionQuery({
+      async listSessions() {
+        return [
+          { header: { id: 'closed-1', createdAt: iso }, live: false, formatStatus: 'current' },
+          { header: { id: 'live-skipped', createdAt: iso }, live: true, formatStatus: 'current' },
+        ]
+      },
+      async readSurface(id) {
+        read.push(id)
+        return {
+          events: [
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '路由的 MC 服务器怎么配的' }] }, time: 1000 },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '用 Cuberite，端口 25565，开机自启' }] } }, time: 2000 },
+          ],
+        }
+      },
+    })
+    const status = await service.waitForBackfill()
+    assert.deepEqual(read, ['live-skipped'], 'already-backfilled closed session is skipped; the previously skipped live session is imported')
+    assert.equal(status.bootstrappedLive, 1)
+    assert.equal(store.getTurns().length, 1)
+    assert.equal(store.getTurns()[0].sessionId, 'live-skipped')
+  } finally {
+    await cleanup()
+  }
+})
+
+test('a backfill snapshot does not duplicate a turn already captured live', async () => {
+  const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: true })
+  try {
+    const session = { id: 'live-3', header: {} }
+    service.captureEvent(session, { type: 'turn/start', data: { turn: 1 }, time: 1000 })
+    service.captureEvent(session, { type: 'user/message', data: { role: 'user', source: { kind: 'user' }, content: '路由 MC 服务器在运行吗' }, time: 1000 })
+    service.captureEvent(session, { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '运行中，0/8 在线' }] }, turn: 1 }, time: 2000 })
+    service.captureEvent(session, { type: 'turn/end', data: { turn: 1 }, time: 2001 })
+    assert.equal(store.getTurns().length, 1)
+    assert.equal(store.getTurns()[0].origin, 'live')
+
+    service.setSessionQuery({
+      async listSessions() {
+        return [{ header: { id: 'live-3', createdAt: iso }, live: true, formatStatus: 'current' }]
+      },
+      async readSurface() {
+        return {
+          events: [
+            { type: 'user/message', data: { source: { kind: 'user' }, content: [{ type: 'text', text: '路由 MC 服务器在运行吗' }] }, time: 1000 },
+            { type: 'assistant/message', data: { message: { content: [{ type: 'text', text: '运行中，0/8 在线' }] } }, time: 2000 },
+          ],
+        }
+      },
+    })
+    const status = await service.waitForBackfill()
+    assert.equal(status.bootstrappedLive, 1)
+    assert.equal(store.getTurns().length, 1, 'existing live turn must suppress the snapshot duplicate')
+    assert.equal(store.getTurns()[0].origin, 'live')
+  } finally {
+    await cleanup()
+  }
+})
+
+test('a card that merely mentions another device in facts or detail titles cannot steal a new topic', async () => {
+  const { api, store, service, cleanup } = await setup((entry) => {
+    const payload = payloadOf(entry)
+    assert.equal(payload.currentCard, null, 'the MC server topic must be created as its own card')
+    return mergeReply(card({
+      title: '路由 MC 服务器',
+      status: '运行中',
+      summary: '运行在路由上的 Cuberite Minecraft 服务器',
+      facts: ['端口 25565', 'Cuberite 1.12.2'],
+      changes: ['已设置开机自启'],
+      details: [{ title: '运行状态', content: '0/8 在线，TPS 20' }],
+      links: [{ topic: '路由', note: '宿主设备' }],
+    }))
+  })
+  try {
+    store.putCard({
+      id: 'mini-1',
+      title: '新主机（替代电视的服务器）',
+      aliases: ['新主机'],
+      status: '待装 Linux',
+      summary: '接替电视的 x86 新主机',
+      facts: ['闲置的某型号 路由不能替代电视当服务器'],
+      changes: [],
+      details: [{ title: '某型号 闲置路由（已 root）', content: '只能当备用 AP' }],
+      links: [{ topic: '电视', note: '原服务器' }],
+      archived: false,
+      revision: 1,
+    })
+    addTurn(store, 's1', '路由的 MC 服务器怎么搭的', '在路由上装了 Cuberite，端口 25565，已设开机自启')
+    const out = await service.handleTool({ query: '路由 mc服务器 minecraft' }, { agent: { id: 'reader-1' } })
+    assert.equal(api.requests.length, 1)
+    assert.match(out, /Topic handoff: 路由 MC 服务器/)
+    assert.match(out, /Status: 运行中/)
+    assert.equal(store.getCard('mini-1').revision, 1, 'the unrelated mini-PC card stays untouched')
+    assert.equal(Object.keys(store.cards).length, 2, 'the MC server gets its own card')
+  } finally {
+    await cleanup()
+  }
+})
+
+test('topic label variants differing only by spaces, possessive 的 or a suffix reuse the same card', async () => {
+  const { api, store, service, cleanup } = await setup(() => mergeReply({ changed: false, reason: 'no change' }))
+  try {
+    store.putCard({
+      id: 'mc-1',
+      title: '路由 MC 服务器（Cuberite）',
+      aliases: ['路由 MC 服务器（Cuberite）', '路由MC服务器', 'ONT-MC'],
+      status: '运行中',
+      summary: '路由上的 Minecraft 服务端',
+      facts: ['Cuberite 1.12.2，端口 25565 运行中'],
+      changes: [],
+      details: [{ title: '开机自启验证与注意事项', content: 'reboot 后约 2 分钟自动开服' }],
+      links: [],
+      archived: false,
+      revision: 1,
+    })
+    for (const query of ['路由的mc服务器在运行吗', '路由MC服务器', '路由 MC 服务器', '路由MC服务器运行状态查询']) {
+      const out = await service.handleTool({ query }, { agent: { id: 'reader-1' } })
+      assert.match(out, /Topic handoff: 路由 MC 服务器（Cuberite）/, `query ${query} should reuse the existing card`)
+      assert.equal(api.requests.length, 0, `cached card lookup for ${query} must not call the API`)
+    }
+    assert.equal(Object.keys(store.cards).length, 1, 'no duplicate card is created for label variants')
+  } finally {
+    await cleanup()
+  }
+})
+
+test('raw archive scan extracts every turn with tools while skipping reminders and hidden reasoning', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'topic-handoff-archive-'))
+  const sessionsDir = path.join(base, 'sessions')
+  const sessionId = 'raw-full-1'
+  const sessionDir = path.join(sessionsDir, 'workspace-a', sessionId)
+  await mkdir(sessionDir, { recursive: true })
+  const baseMs = 1798696800000
+  const events = [
+    { type: 'session', version: 4, id: sessionId, createdAt: baseMs, cwd: 'X:/demo' },
+    { type: 'turn/start', time: baseMs + 1000, data: { turn: 1 } },
+    { type: 'user/message', time: baseMs + 1100, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '把路由做成 MC 服务器' }] } },
+    { type: 'user/message', time: baseMs + 1200, data: { source: { kind: 'dsh-system-reminder' }, content: [{ type: 'text', text: 'REMINDER SHOULD BE SKIPPED' }] } },
+    { type: 'assistant/message', time: baseMs + 2000, data: { turn: 1, message: { content: [{ type: 'reasoning', text: 'HIDDEN_REASONING' }, { type: 'text', text: '先检查环境' }] } } },
+    { type: 'tool/call', time: baseMs + 2100, data: { name: 'pwsh', arguments: JSON.stringify({ command: 'echo FAKE_TOOL_SECRET_7b4a8e' }) } },
+    { type: 'tool/call', time: baseMs + 2200, data: { name: 'topic_handoff', arguments: JSON.stringify({ query: '电视' }) } },
+    { type: 'assistant/message', time: baseMs + 3000, data: { turn: 1, message: { content: [{ type: 'text', text: '配置完成，端口 25565' }] } } },
+    { type: 'turn/end', time: baseMs + 4000, data: { turn: 1 } },
+    { type: 'turn/start', time: baseMs + 5000, data: { turn: 2 } },
+    { type: 'user/message', time: baseMs + 5100, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '现在 TPS 多少' }] } },
+    { type: 'assistant/message', time: baseMs + 6000, data: { turn: 2, message: { content: [{ type: 'text', text: 'TPS 20' }] } } },
+    { type: 'turn/end', time: baseMs + 7000, data: { turn: 2 } },
+  ]
+  const file = path.join(sessionDir, 'session.v4.jsonl.zstd')
+  await writeFile(file, zlib.zstdCompressSync(Buffer.from(`${events.map(event => JSON.stringify(event)).join('\n')}\n`)))
+  const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: false }, { sessionsDir })
+  try {
+    await service.startArchiveScan({ force: true })
+    const status = await service.waitForArchive()
+    assert.equal(status.scanned, 1)
+    assert.equal(status.addedTurns, 2)
+    assert.equal(status.failed, 0)
+    assert.equal(status.error, null)
+    const turns = store.getTurns()
+    assert.equal(turns.length, 2)
+    assert.equal(turns[0].turn, 1)
+    assert.equal(turns[0].user, '把路由做成 MC 服务器')
+    assert.doesNotMatch(turns[0].user, /REMINDER SHOULD BE SKIPPED/)
+    assert.match(turns[0].assistant, /先检查环境/)
+    assert.match(turns[0].assistant, /配置完成，端口 25565/)
+    assert.doesNotMatch(turns[0].assistant, /HIDDEN_REASONING/)
+    assert.equal(turns[0].tools.length, 1)
+    assert.equal(turns[0].tools[0].name, 'pwsh')
+    assert.doesNotMatch(turns[0].tools[0].args, /FAKE_TOOL_SECRET_7b4a8e/)
+    assert.equal(turns[0].origin, 'backfill')
+    assert.equal(turns[1].turn, 2)
+    assert.equal(turns[1].user, '现在 TPS 多少')
+    const reopened = new HandoffStore({ dir: store.dir, logger: silent })
+    assert.equal(reopened.getTurns().length, 2)
+
+    await service.startArchiveScan({ force: false })
+    const second = await service.waitForArchive()
+    assert.equal(second.skipped, 1)
+    assert.equal(second.addedTurns, 0)
+    assert.equal(store.getTurns().length, 2)
+
+    const updatedEvents = events.map(event => (
+      event.type === 'assistant/message' && event.time === baseMs + 3000
+        ? { ...event, data: { turn: 1, message: { content: [{ type: 'text', text: '配置完成，端口 25565，已启动' }] } } }
+        : event
+    ))
+    const turnOneEnd = updatedEvents.findIndex(event => event.type === 'turn/end' && event.data?.turn === 1)
+    updatedEvents.splice(turnOneEnd, 0, {
+      type: 'tool/call',
+      time: baseMs + 3500,
+      data: { name: 'read', arguments: JSON.stringify({ file_path: '/etc/config' }) },
+    })
+    await writeFile(file, zlib.zstdCompressSync(Buffer.from(`${updatedEvents.map(event => JSON.stringify(event)).join('\n')}\n`)))
+    await service.startArchiveScan({ force: false })
+    const third = await service.waitForArchive()
+    assert.equal(third.scanned, 1, 'changed raw file must be rescanned')
+    assert.equal(third.addedTurns, 0)
+    const enriched = store.getTurns()
+    assert.equal(enriched.length, 2, 'same turn number is updated, not duplicated')
+    assert.match(enriched[0].assistant, /已启动/)
+    assert.equal(enriched[0].tools.length, 2)
+    assert.equal(enriched[1].assistant, 'TPS 20')
+  } finally {
+    await cleanup()
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+test('raw archive dedupes surface turns, advances old cursors and leaves only newer turns pending', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'topic-handoff-archive-'))
+  const sessionsDir = path.join(base, 'sessions')
+  const sessionId = 'raw-dedupe-1'
+  const sessionDir = path.join(sessionsDir, 'workspace-a', sessionId)
+  await mkdir(sessionDir, { recursive: true })
+  const oldMs = Date.parse('2026-12-31T08:00:00.000Z')
+  const midMs = Date.parse('2026-12-31T09:00:00.000Z')
+  const newMs = Date.parse('2026-12-31T11:00:00.000Z')
+  const turnEvents = (turn, at, user, assistant) => [
+    { type: 'turn/start', time: at + 100, data: { turn } },
+    { type: 'user/message', time: at + 200, data: { source: { kind: 'user' }, content: [{ type: 'text', text: user }] } },
+    { type: 'assistant/message', time: at + 300, data: { turn, message: { content: [{ type: 'text', text: assistant }] } } },
+    { type: 'turn/end', time: at + 1000, data: { turn } },
+  ]
+  const events = [
+    { type: 'session', version: 4, id: sessionId, createdAt: oldMs },
+    ...turnEvents(1, oldMs, '电视初始化', '初始化完成'),
+    ...turnEvents(2, midMs, '电视的设置', '旧设置完成'),
+    ...turnEvents(3, newMs, '电视最新状态', '最新状态：运行中'),
+  ]
+  await writeFile(path.join(sessionDir, 'session.v4.jsonl.zstd'), zlib.zstdCompressSync(Buffer.from(`${events.map(event => JSON.stringify(event)).join('\n')}\n`)))
+  const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: false }, { sessionsDir })
+  try {
+    store.putCard({
+      id: 'archive-card-1',
+      title: '电视',
+      aliases: ['电视'],
+      status: '旧状态',
+      summary: '旧摘要',
+      facts: ['旧事实'],
+      changes: [],
+      details: [],
+      links: [],
+      archived: false,
+      revision: 1,
+      lastCheckedAt: '2026-12-31T10:00:00.000Z',
+      updatedAt: '2026-12-31T10:00:00.000Z',
+    })
+    // Existing visible-surface turn (no turn number, no tools) corresponding to raw turn 2.
+    store.addTurn({
+      sessionId,
+      time: new Date(midMs + 300).toISOString(),
+      user: '电视的设置',
+      assistant: '旧设置完成',
+      tools: [],
+      origin: 'backfill',
+    })
+    await service.startArchiveScan({ force: true })
+    const status = await service.waitForArchive()
+    assert.equal(status.scanned, 1)
+    assert.equal(status.addedTurns, 3, 'surface backfill turns are rebuilt from the complete raw log on the first deep scan')
+    const turns = store.getTurns()
+    assert.equal(turns.length, 3)
+    assert.deepEqual(turns.map(turn => turn.turn), [1, 2, 3])
+    assert.ok(turns.every(turn => turn.origin === 'backfill'))
+    const kept = store.getCard('archive-card-1')
+    assert.equal(kept.facts.length, 1)
+    assert.equal(kept.updatedAt, '2026-12-31T10:00:00.000Z', 'archive scan must not rewrite card content')
+    assert.equal(kept.cursors[sessionId], turns[1].id, 'cursor advances over raw turns 1 and 2 that are not newer than lastCheckedAt')
+    const pending = service.findTurnCandidatesForCard(kept)
+    assert.equal(pending.length, 1, 'only the raw turn newer than lastCheckedAt remains pending')
+    assert.equal(pending[0].user, '电视最新状态')
+  } finally {
+    await cleanup()
+    await rm(base, { recursive: true, force: true })
+  }
+})
+
+test('raw archive rebuild keeps repeated user messages from distinct turn numbers', async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'topic-handoff-archive-'))
+  const sessionsDir = path.join(base, 'sessions')
+  const sessionId = 'raw-repeat-1'
+  const sessionDir = path.join(sessionsDir, 'workspace-a', sessionId)
+  await mkdir(sessionDir, { recursive: true })
+  const t1 = Date.parse('2026-12-31T08:00:00.000Z')
+  const t2 = Date.parse('2026-12-31T08:05:00.000Z')
+  const events = [
+    { type: 'session', version: 4, id: sessionId, createdAt: t1 },
+    { type: 'turn/start', time: t1, data: { turn: 1 } },
+    { type: 'user/message', time: t1 + 10, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '继续' }] } },
+    { type: 'assistant/message', time: t1 + 20, data: { turn: 1, message: { content: [{ type: 'text', text: '好的 A' }] } } },
+    { type: 'turn/end', time: t1 + 30, data: { turn: 1 } },
+    { type: 'turn/start', time: t2, data: { turn: 2 } },
+    { type: 'user/message', time: t2 + 10, data: { source: { kind: 'user' }, content: [{ type: 'text', text: '继续' }] } },
+    { type: 'assistant/message', time: t2 + 20, data: { turn: 2, message: { content: [{ type: 'text', text: '好的 B' }] } } },
+    { type: 'turn/end', time: t2 + 30, data: { turn: 2 } },
+  ]
+  await writeFile(path.join(sessionDir, 'session.v4.jsonl.zstd'), zlib.zstdCompressSync(Buffer.from(`${events.map(event => JSON.stringify(event)).join('\n')}\n`)))
+  const { store, service, cleanup } = await setup(() => mergeReply({ changed: false }), { autoBackfill: false }, { sessionsDir })
+  try {
+    store.addTurn({ sessionId, time: new Date(t1 + 20).toISOString(), user: '继续', assistant: '好的 A', tools: [], origin: 'backfill' })
+    await service.startArchiveScan({ force: true })
+    const status = await service.waitForArchive()
+    assert.equal(status.addedTurns, 2)
+    const turns = store.getTurns()
+    assert.equal(turns.length, 2, 'both raw turns with identical user text must be retained')
+    assert.deepEqual(turns.map(turn => turn.turn), [1, 2])
+    assert.deepEqual(turns.map(turn => turn.assistant), ['好的 A', '好的 B'])
+  } finally {
+    await cleanup()
+    await rm(base, { recursive: true, force: true })
   }
 })

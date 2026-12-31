@@ -1,3 +1,5 @@
+import os from 'node:os'
+import path from 'node:path'
 import { HandoffStore } from './lib/store.js'
 import { HandoffService } from './lib/service.js'
 
@@ -13,7 +15,13 @@ const TOOL_DESCRIPTION = [
 
 export function apply(ctx) {
   const store = new HandoffStore({ logger: ctx.logger })
-  const service = new HandoffService({ ctx, store, logger: ctx.logger })
+  const dshHome = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+  const service = new HandoffService({
+    ctx,
+    store,
+    logger: ctx.logger,
+    sessionsDir: path.join(dshHome, 'sessions'),
+  })
 
   const tool = {
     name: 'topic_handoff',

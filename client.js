@@ -57,14 +57,20 @@ window.__ModuleLoader__.load({
       settingsSaved: '设置已保存',
       apiMissing: '还没有可用 API 密钥；需要整理新更新时要先填写。',
       backfill: '历史扫描',
-      backfillNote: '把安装前已关闭的会话读入本地记录，不会调用 API。正在运行的会话和子会话会跳过。',
+      backfillNote: '扫描已关闭会话，并补录仍被列为 live 的会话在安装前的历史（与实时捕获自动去重），不会调用 API。子会话和需迁移的旧记录会跳过。',
       startBackfill: '重新扫描历史会话',
       backfillRunning: '正在扫描… {processed}/{total}',
-      backfillDone: '已完成：扫描 {scanned} 个会话，跳过 {skipped} 个',
+      backfillDone: '已完成：扫描 {scanned} 个会话（实时会话补录 {live} 个），跳过 {skipped} 个',
       backfillNever: '尚未扫描',
       backfillError: '扫描出错：{error}',
       backfillUnavailable: '当前 DSH 配置没有 sessionQuery 服务，无法扫描历史。',
       backfillDoneAt: '上次扫描：{time}',
+      archiveNote: '原始日志深度档案：流式解析全部会话的完整历史（包括已被上下文压缩掉的早期轮次），只保留截断后的轮次摘要，不调用 API；旧历史不会撑大当前卡片，也不会覆盖比卡片更新的状态。',
+      archiveRunning: '正在建立深度档案… {processed}/{total}',
+      archiveDone: '深度档案：已扫描 {scanned} 个原始会话，本次新增 {added} 轮，未变化跳过 {skipped} 个',
+      archiveDoneAt: '深度档案完成时间：{time}',
+      archiveError: '深度档案错误：{error}',
+      archiveNever: '深度档案尚未扫描',
       editTitle: '标题',
       aliases: '别名（每行一个）',
       statusField: '当前状态',
@@ -153,14 +159,20 @@ window.__ModuleLoader__.load({
       settingsSaved: 'Settings saved',
       apiMissing: 'No usable API key yet; configure one before merging new updates.',
       backfill: 'History scan',
-      backfillNote: 'Indexes closed sessions from before installation without calling the API. Running and subagent sessions are skipped.',
+      backfillNote: 'Indexes closed sessions and backfills pre-install history of sessions still marked live (deduplicated against live capture) without calling the API. Subagent and legacy records are skipped.',
       startBackfill: 'Rescan history',
       backfillRunning: 'Scanning… {processed}/{total}',
-      backfillDone: 'Done: scanned {scanned} sessions, skipped {skipped}',
+      backfillDone: 'Done: scanned {scanned} sessions ({live} live-session bootstraps), skipped {skipped}',
       backfillNever: 'Not scanned yet',
       backfillError: 'Scan error: {error}',
       backfillUnavailable: 'This DSH profile has no sessionQuery service, so history cannot be scanned.',
       backfillDoneAt: 'Last scan: {time}',
+      archiveNote: 'Deep archive: streams every raw session log, including turns compacted away from the visible surface, and stores only compact turn summaries without calling the API. Old history does not enlarge current cards or override newer card state.',
+      archiveRunning: 'Building deep archive… {processed}/{total}',
+      archiveDone: 'Deep archive: scanned {scanned} raw sessions, added {added} turns, skipped {skipped} unchanged',
+      archiveDoneAt: 'Deep archive completed: {time}',
+      archiveError: 'Deep archive error: {error}',
+      archiveNever: 'Deep archive not scanned yet',
       editTitle: 'Title',
       aliases: 'Aliases (one per line)',
       statusField: 'Current status',
@@ -318,12 +330,12 @@ window.__ModuleLoader__.load({
       }, [data?.settings?.apiEndpoint, data?.settings?.apiModel, data?.settings?.apiEnabled])
 
       useEffect(() => {
-        if (!data?.backfill?.running) return undefined
+        if (!data?.backfill?.running && !data?.backfill?.archive?.running) return undefined
         const timer = setInterval(() => {
           loadState().catch(() => {})
         }, 1500)
         return () => clearInterval(timer)
-      }, [data?.backfill?.running, loadState])
+      }, [data?.backfill?.running, data?.backfill?.archive?.running, loadState])
 
       const cards = useMemo(() => {
         const list = data?.cards ?? []
@@ -677,10 +689,18 @@ window.__ModuleLoader__.load({
           h('div', { className: 'th-hint' },
             !backfill.available ? t('backfillUnavailable')
               : backfill.running ? t('backfillRunning', { processed: backfill.processed ?? 0, total: backfill.total ?? 0 })
-                : backfill.completedAt ? t('backfillDone', { scanned: backfill.scanned ?? 0, skipped: backfill.skippedLive ?? 0 })
+                : backfill.completedAt ? t('backfillDone', { scanned: backfill.scanned ?? 0, live: backfill.bootstrappedLive ?? 0, skipped: backfill.skippedLive ?? 0 })
                   : t('backfillNever')),
           backfill.error ? h('div', { className: 'th-error' }, t('backfillError', { error: backfill.error })) : null,
-          backfill.completedAt ? h('div', { className: 'th-hint' }, t('backfillDoneAt', { time: formatTime(backfill.completedAt) })) : null),
+          backfill.completedAt ? h('div', { className: 'th-hint' }, t('backfillDoneAt', { time: formatTime(backfill.completedAt) })) : null,
+          backfill.archive ? h('div', { className: 'th-hint' }, t('archiveNote')) : null,
+          backfill.archive ? h('div', { className: 'th-hint' },
+            !backfill.archive.available ? null
+              : backfill.archive.running ? t('archiveRunning', { processed: backfill.archive.processed ?? 0, total: backfill.archive.total ?? 0 })
+                : backfill.archive.completedAt ? t('archiveDone', { scanned: backfill.archive.scanned ?? 0, added: backfill.archive.addedTurns ?? 0, skipped: backfill.archive.skipped ?? 0 })
+                  : t('archiveNever')) : null,
+          backfill.archive?.error ? h('div', { className: 'th-error' }, t('archiveError', { error: backfill.archive.error })) : null,
+          backfill.archive?.completedAt ? h('div', { className: 'th-hint' }, t('archiveDoneAt', { time: formatTime(backfill.archive.completedAt) })) : null),
         error ? h('div', { className: 'th-error' }, error) : null,
         notice ? h('div', { className: 'th-notice' }, notice) : null,
         h('div', { className: 'th-row th-between' },
