@@ -1,0 +1,60 @@
+{
+  "name": "dsh-topic-handoff",
+  "version": "0.2.3",
+  "private": false,
+  "license": "MIT",
+  "author": "haiguo21",
+  "homepage": "https://github.com/haiguo21/dsh-topic-handoff#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/haiguo21/dsh-topic-handoff.git"
+  },
+  "bugs": {
+    "url": "https://github.com/haiguo21/dsh-topic-handoff/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "topic-handoff",
+    "memory",
+    "context",
+    "handoff"
+  ],
+  "type": "module",
+  "description": "Current-state topic handoff cards shared across DeepSeek Harness sessions.",
+  "scripts": {
+    "test": "node --test test/service-tests.mjs"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "lib",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "docs",
+    "icon.svg",
+    "README.md",
+    "package.json"
+  ],
+  "engines": {
+    "dsh": "^0.4.0-rc.1 || ^0.4.1-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": ["@deepseek-ai/dsh-client-ui-settings"]
+    }
+  }
+}

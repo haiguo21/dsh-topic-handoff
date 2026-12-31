@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Topic handoff",
+    "description": "Current topic cards from earlier sessions, fetched only when the model asks. Historical detail stays out of the current view.",
+    "detail": "docs/DETAIL.md"
+  }
+}

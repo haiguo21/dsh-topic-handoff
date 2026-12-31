@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "主题交接",
+    "description": "跨会话主题卡：模型需要时按主题取用当前状态，旧细节不放进当前卡。",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,4 @@
+- insert:
+    - id: topic-handoff
+      name: dsh-topic-handoff
+      config: {}
